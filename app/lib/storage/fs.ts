@@ -127,47 +127,103 @@ export async function getServerDataInfo(): Promise<ServerDataInfo> {
   };
 }
 
+async function getResultSizeWithCache(
+  zipPath: string,
+  resultID: string,
+  cachedSize?: number,
+  cacheTimestamp?: string,
+): Promise<{ sizeBytes: number; metadataUpdated: boolean }> {
+  // If we have a cached size with timestamp, validate it
+  if (cachedSize && cacheTimestamp) {
+    try {
+      const zipStat = await fs.stat(zipPath);
+      const cacheDate = new Date(cacheTimestamp);
+
+      // If zip file hasn't been modified since cache, use cached value
+      if (zipStat.mtime <= cacheDate) {
+        return { sizeBytes: cachedSize, metadataUpdated: false };
+      }
+    } catch {
+      // If stat fails, recalculate
+      console.warn(`[fs] failed to stat ${zipPath}, recalculating size`);
+    }
+  }
+
+  // Calculate fresh size
+  const sizeBytes = (await getFolderSizeAsync(zipPath)) ?? 0;
+
+  return { sizeBytes, metadataUpdated: true };
+}
+
 export async function readResults(input?: ReadResultsInput) {
   await createDirectoriesIfMissing();
   const files = await fs.readdir(RESULTS_FOLDER);
 
-  const stats = await processBatch<string, Stats & { filePath: string; size: string; sizeBytes: number }>(
-    {},
-    files.filter((file) => file.endsWith('.json')),
-    20,
-    async (file) => {
-      const filePath = path.join(RESULTS_FOLDER, file);
+  // Filter to only .json files
+  const jsonFiles = files.filter((file) => file.endsWith('.json'));
 
+  // Get basic file stats for sorting (cheap operation)
+  const filesWithStats = await Promise.all(
+    jsonFiles.map(async (file) => {
+      const filePath = path.join(RESULTS_FOLDER, file);
       const stat = await fs.stat(filePath);
 
-      const sizeBytesRaw = await getFolderSizeAsync(filePath.replace('.json', '.zip'));
-      const sizeBytes = sizeBytesRaw ?? 0;
-
-      const size = bytesToString(sizeBytes);
-
-      return Object.assign(stat, { filePath, size, sizeBytes });
-    },
+      return { file, filePath, birthtimeMs: stat.birthtimeMs };
+    }),
   );
 
-  const jsonFiles = stats.sort((a, b) => b.birthtimeMs - a.birthtimeMs);
+  // Sort by creation time (newest first)
+  filesWithStats.sort((a, b) => b.birthtimeMs - a.birthtimeMs);
 
+  // Optimization: If no search/tags filter, paginate BEFORE reading file contents
+  // This reduces JSON reads from potentially thousands to just the page size
+  const shouldApplySearchOrTagsFilter = input?.search?.trim() || (input?.tags && input.tags.length > 0);
+
+  // Paginate early if possible
+  const filesToRead = shouldApplySearchOrTagsFilter
+    ? filesWithStats
+    : handlePagination(filesWithStats, input?.pagination);
+
+  // Read JSON contents and get sizes (now only for the files we need)
   const fileContents: Result[] = await Promise.all(
-    jsonFiles.map(async (entry) => {
+    filesToRead.map(async (entry) => {
+      // Read JSON metadata
       const content = await fs.readFile(entry.filePath, 'utf-8');
+      const metadata = JSON.parse(content) as Result;
+
+      // Get size with caching
+      const zipPath = entry.filePath.replace('.json', '.zip');
+      const { sizeBytes, metadataUpdated } = await getResultSizeWithCache(
+        zipPath,
+        metadata.resultID,
+        metadata.sizeBytes,
+        metadata.sizeCalculatedAt,
+      );
+
+      // Update metadata if size was recalculated
+      if (metadataUpdated) {
+        metadata.sizeBytes = sizeBytes;
+        metadata.sizeCalculatedAt = new Date().toISOString();
+        metadata.size = bytesToString(sizeBytes);
+
+        // Save updated metadata back to file
+        await fs.writeFile(entry.filePath, JSON.stringify(metadata, null, 2), 'utf-8');
+      }
 
       return {
-        size: entry.size,
-        sizeBytes: entry.sizeBytes,
-        ...JSON.parse(content),
+        ...metadata,
+        size: bytesToString(sizeBytes),
+        sizeBytes,
       };
     }),
   );
 
-  let filteredResults = fileContents.filter((result) => (input?.project ? result.project === input.project : result));
+  // Filter by project
+  let filteredResults = fileContents.filter((result) => (input?.project ? result.project === input.project : true));
 
   // Filter by tags if provided
   if (input?.tags && input.tags.length > 0) {
-    const notMetadataKeys = ['resultID', 'title', 'createdAt', 'size', 'sizeBytes', 'project'];
+    const notMetadataKeys = ['resultID', 'title', 'createdAt', 'size', 'sizeBytes', 'project', 'sizeCalculatedAt'];
 
     filteredResults = filteredResults.filter((result) => {
       const resultTags = Object.entries(result)
@@ -189,21 +245,26 @@ export async function readResults(input?: ReadResultsInput) {
         result.resultID,
         result.project,
         ...Object.entries(result)
-          .filter(([key]) => !['resultID', 'title', 'createdAt', 'size', 'sizeBytes', 'project'].includes(key))
+          .filter(
+            ([key]) =>
+              !['resultID', 'title', 'createdAt', 'size', 'sizeBytes', 'project', 'sizeCalculatedAt'].includes(key),
+          )
           .map(([key, value]) => `${key}: ${value}`),
       ].filter(Boolean);
 
       return searchableFields.some((field) => field?.toLowerCase().includes(searchTerm));
     });
+
+    // Apply pagination after filtering
+    filteredResults = handlePagination(filteredResults, input?.pagination);
   }
 
-  const paginatedResults = handlePagination(filteredResults, input?.pagination);
+  // Calculate proper total count
+  const total = shouldApplySearchOrTagsFilter ? filteredResults.length : filesWithStats.length;
 
   return {
-    results: paginatedResults.map((result) => ({
-      ...result,
-    })),
-    total: filteredResults.length,
+    results: filteredResults,
+    total,
   };
 }
 
@@ -431,6 +492,7 @@ export async function saveResultDetails(resultID: string, resultDetails: ResultD
     ...resultDetails,
     size: bytesToString(size),
     sizeBytes: size,
+    sizeCalculatedAt: new Date().toISOString(),
   };
 
   const { error: writeJsonError } = await withError(
