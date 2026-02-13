@@ -29,3 +29,11 @@ export interface JiraConfig {
   }>;
   error?: string;
 }
+
+export interface ServerInfo {
+  dataFolderSizeinMB: string;
+  numOfResults: number;
+  resultsFolderSizeinMB: string;
+  numOfReports: number;
+  reportsFolderSizeinMB: string;
+}

@@ -55,15 +55,46 @@ const coreFields = [
   'errors',
 ];
 
+const formatMetadataValue = (value: any): string => {
+  if (value === null || value === undefined) {
+    return 'N/A';
+  }
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+    return String(value);
+  }
+  if (Array.isArray(value)) {
+    if (value.length === 0) {
+      return '[]';
+    }
+    // For arrays, show count and first few items
+    if (value.length <= 3) {
+      return value.map((v) => (typeof v === 'object' ? JSON.stringify(v) : String(v))).join(', ');
+    }
+
+    return `[${value.length} items]`;
+  }
+  if (typeof value === 'object') {
+    const keys = Object.keys(value);
+
+    if (keys.length === 0) {
+      return '{}';
+    }
+    // For objects, show key count
+    return `{${keys.length} ${keys.length === 1 ? 'key' : 'keys'}}`;
+  }
+
+  return String(value);
+};
+
 const getMetadataItems = (item: ReportHistory) => {
-  const metadata: Array<{ key: string; value: any; icon?: React.ReactNode }> = [];
+  const metadata: Array<{ key: string; value: string; icon?: React.ReactNode }> = [];
 
   // Cast to any to access dynamic properties that come from resultDetails
   const itemWithMetadata = item as any;
 
   // Add specific fields in preferred order
   if (itemWithMetadata.environment) {
-    metadata.push({ key: 'environment', value: itemWithMetadata.environment });
+    metadata.push({ key: 'environment', value: formatMetadataValue(itemWithMetadata.environment) });
   }
   if (itemWithMetadata.workingDir) {
     const dirName = itemWithMetadata.workingDir.split('/').pop() || itemWithMetadata.workingDir;
@@ -71,13 +102,13 @@ const getMetadataItems = (item: ReportHistory) => {
     metadata.push({ key: 'workingDir', value: dirName, icon: <FolderIcon /> });
   }
   if (itemWithMetadata.branch) {
-    metadata.push({ key: 'branch', value: itemWithMetadata.branch, icon: <BranchIcon /> });
+    metadata.push({ key: 'branch', value: formatMetadataValue(itemWithMetadata.branch), icon: <BranchIcon /> });
   }
 
   // Add any other metadata fields
   Object.entries(itemWithMetadata).forEach(([key, value]) => {
     if (!coreFields.includes(key) && !['environment', 'workingDir', 'branch'].includes(key)) {
-      metadata.push({ key, value });
+      metadata.push({ key, value: formatMetadataValue(value) });
     }
   });
 

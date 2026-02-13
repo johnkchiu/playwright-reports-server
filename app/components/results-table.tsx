@@ -33,7 +33,7 @@ const columns = [
   { name: '', uid: 'actions' },
 ];
 
-const notMetadataKeys = ['resultID', 'title', 'createdAt', 'size', 'sizeBytes', 'project'];
+const notMetadataKeys = ['resultID', 'title', 'createdAt', 'size', 'sizeBytes', 'project', 'sizeCalculatedAt'];
 
 const getTags = (item: Result) => {
   return Object.entries(item).filter(([key]) => !notMetadataKeys.includes(key));

@@ -358,7 +358,7 @@ class Service {
   public async getResultsTags(project?: string): Promise<string[]> {
     const { results } = await this.getResults(project ? { project } : undefined);
 
-    const notMetadataKeys = ['resultID', 'title', 'createdAt', 'size', 'sizeBytes', 'project'];
+    const notMetadataKeys = ['resultID', 'title', 'createdAt', 'size', 'sizeBytes', 'project', 'sizeCalculatedAt'];
     const allTags = new Set<string>();
 
     results.forEach((result) => {
