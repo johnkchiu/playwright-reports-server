@@ -234,7 +234,7 @@ class Service {
 
     // Filter by tags if provided
     if (input?.tags && input.tags.length > 0) {
-      const notMetadataKeys = ['resultID', 'title', 'createdAt', 'size', 'sizeBytes', 'project'];
+      const notMetadataKeys = ['resultID', 'title', 'createdAt', 'size', 'sizeBytes', 'project', 'sizeCalculatedAt'];
 
       filtered = filtered.filter((result) => {
         const resultTags = Object.entries(result)
@@ -256,7 +256,10 @@ class Service {
           result.resultID,
           result.project,
           ...Object.entries(result)
-            .filter(([key]) => !['resultID', 'title', 'createdAt', 'size', 'sizeBytes', 'project'].includes(key))
+            .filter(
+              ([key]) =>
+                !['resultID', 'title', 'createdAt', 'size', 'sizeBytes', 'project', 'sizeCalculatedAt'].includes(key),
+            )
             .map(([key, value]) => `${key}: ${value}`),
         ].filter(Boolean);
 

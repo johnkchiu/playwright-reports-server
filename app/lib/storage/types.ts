@@ -53,7 +53,7 @@ export interface ReadReportsHistory {
 
 // For custom user fields
 export interface ResultDetails {
-  [key: string]: string;
+  [key: string]: string | number | undefined;
 }
 
 export type Result = {
@@ -63,6 +63,7 @@ export type Result = {
   project: string;
   size: string;
   sizeBytes: number;
+  sizeCalculatedAt?: string;
 } & ResultDetails;
 
 export type Report = {
