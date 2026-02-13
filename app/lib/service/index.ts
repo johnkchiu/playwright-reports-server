@@ -176,7 +176,7 @@ class Service {
       ? metadata?.playwrightVersion
       : await this.findLatestPlaywrightVersion(resultsIds);
 
-    const metadataWithVersion = { ...(metadata ?? {}), playwrightVersion: version ?? '' };
+    const metadataWithVersion: ReportMetadata = { ...(metadata ?? {}), playwrightVersion: String(version ?? '') };
 
     const reportId = await storage.generateReport(resultsIds, metadataWithVersion);
 
