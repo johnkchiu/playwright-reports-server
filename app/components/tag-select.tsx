@@ -35,7 +35,7 @@ export default function TagSelect({ refreshId, onSelect, entity, project }: Read
 
   return (
     <Select
-      className="w-36 min-w-36 bg-transparent"
+      className="w-64 min-w-36 bg-transparent"
       isDisabled={!tags?.length}
       isLoading={isLoading}
       label="Tags"

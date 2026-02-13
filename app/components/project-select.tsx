@@ -41,7 +41,7 @@ export default function ProjectSelect({ refreshId, onSelect, entity }: Readonly<
 
   return (
     <Select
-      className="w-36 min-w-36 bg-transparent"
+      className="w-96 min-w-36 bg-transparent"
       defaultSelectedKeys={[defaultProjectName]}
       isDisabled={items.length <= 1}
       isLoading={isLoading}
